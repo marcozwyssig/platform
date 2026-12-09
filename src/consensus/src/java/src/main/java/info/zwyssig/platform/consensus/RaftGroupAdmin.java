@@ -8,6 +8,7 @@ import org.apache.ratis.protocol.RaftClientReply;
 import org.apache.ratis.protocol.RaftGroup;
 import org.apache.ratis.protocol.RaftPeer;
 import org.apache.ratis.protocol.exceptions.AlreadyExistsException;
+import org.apache.ratis.protocol.exceptions.GroupMismatchException;
 
 /**
  * Adds a Raft group to, and removes it from, the servers that are its members, ONLINE (netctl#2188,
@@ -45,7 +46,9 @@ public final class RaftGroupAdmin {
     }
 
     /**
-     * Remove {@code group} from every one of its members.
+     * Remove {@code group} from every one of its members. A member that no longer serves it is left alone, so a
+     * retried call converges. A member that cannot be reached fails the call, and the members after it are not
+     * tried: the caller's next reconcile retries the whole set (the same holds for {@link #addOnEveryMember}).
      *
      * @param deleteDirectory whether each member deletes the group's storage directory
      * @param parameters      the client's transport parameters (the mTLS config), or {@code null} for plaintext
@@ -54,8 +57,13 @@ public final class RaftGroupAdmin {
                                              Parameters parameters) throws IOException {
         try (RaftClient client = client(group, properties, parameters)) {
             for (RaftPeer peer : group.getPeers()) {
-                RaftClientReply reply = client.getGroupManagementApi(peer.getId())
-                        .remove(group.getGroupId(), deleteDirectory, false);
+                RaftClientReply reply;
+                try {
+                    reply = client.getGroupManagementApi(peer.getId())
+                            .remove(group.getGroupId(), deleteDirectory, false);
+                } catch (GroupMismatchException notServed) {
+                    continue; // already gone here: a retry after a partial removal converges
+                }
                 if (!reply.isSuccess()) {
                     throw new IOException("removing group " + group.getGroupId() + " from " + peer.getId()
                             + " failed", reply.getException());

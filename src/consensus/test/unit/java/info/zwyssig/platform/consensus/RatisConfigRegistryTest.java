@@ -3,7 +3,6 @@ package info.zwyssig.platform.consensus;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.net.ServerSocket;
 import java.nio.file.Path;
@@ -13,9 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import org.apache.ratis.client.RaftClient;
 import org.apache.ratis.conf.RaftProperties;
-import org.apache.ratis.protocol.Message;
 import org.apache.ratis.protocol.RaftGroup;
 import org.apache.ratis.protocol.RaftGroupId;
 import org.apache.ratis.protocol.RaftPeer;
@@ -24,6 +21,7 @@ import org.apache.ratis.server.storage.RaftStorage;
 import org.apache.ratis.statemachine.StateMachine;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -32,6 +30,7 @@ import org.junit.jupiter.api.io.TempDir;
  * as unproven: a group added at runtime gets its own state machine, and a RECOVER restart brings back every
  * group found in the storage directory, not only the configured one.
  */
+@Timeout(60) // a server that never elects a leader would otherwise retry forever
 class RatisConfigRegistryTest {
 
     @TempDir
@@ -103,8 +102,8 @@ class RatisConfigRegistryTest {
 
             // assert
             assertEquals(Set.of(catalogue.getGroupId(), region.getGroupId()), groups);
-            assertTrue(created.get(region.getGroupId()).applied().contains("after"),
-                    "the recovered region group has a state machine and applies new writes");
+            assertEquals(List.of("before", "after"), created.get(region.getGroupId()).applied(),
+                    "the recovered region group replays its log into a fresh state machine and applies new writes");
         }
     }
 
