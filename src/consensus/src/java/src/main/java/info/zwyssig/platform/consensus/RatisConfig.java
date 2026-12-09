@@ -55,7 +55,8 @@ public class RatisConfig {
 
     @Bean
     public RaftServer raftServer(RatisProperties props, RaftGroup group,
-                                 StateMachine stateMachine,
+                                 ObjectProvider<StateMachine> stateMachine,
+                                 ObjectProvider<StateMachine.Registry> stateMachines,
                                  ObjectProvider<GrpcTlsConfig> tlsConfig) throws Exception {
         RaftPeer self = group.getPeers().stream()
                 .filter(p -> p.getId().toString().equals(props.selfId()))
@@ -98,8 +99,8 @@ public class RatisConfig {
                 .setServerId(self.getId())
                 .setGroup(group)
                 .setProperties(raft)
-                .setStateMachine(stateMachine)
                 .setOption(startup);
+        withStateMachines(builder, stateMachine.getIfAvailable(), stateMachines.getIfAvailable());
 
         // #171 E1c: mutual TLS on the inbound (Server) and management (Admin) gRPC endpoints, only when
         // a GrpcTlsConfig bean is present (the product exposes it when its tls flag is enabled). When
@@ -166,6 +167,25 @@ public class RatisConfig {
             builder.setParameters(clientParams);
         }
         return builder.build();
+    }
+
+    /**
+     * Give the server its state machines (netctl#2188, Multi-Raft). A product that supplies a
+     * {@link StateMachine.Registry} serves several Raft groups on one server: the configured group, every group
+     * added at runtime ({@link RaftGroupAdmin}) and every group a RECOVER start finds in the storage directory,
+     * each with the state machine the registry returns for its id. A product that supplies a single
+     * {@link StateMachine} serves its one group exactly as before. Given both, the registry wins.
+     */
+    static RaftServer.Builder withStateMachines(RaftServer.Builder builder, StateMachine single,
+                                                StateMachine.Registry registry) {
+        if (registry != null) {
+            return builder.setStateMachineRegistry(registry);
+        }
+        if (single != null) {
+            return builder.setStateMachine(single);
+        }
+        throw new IllegalStateException(
+                "a Raft server needs a StateMachine bean or a StateMachine.Registry bean; the product supplied neither");
     }
 
     /** Small helper to keep the RpcType setting in one place. */
