@@ -33,6 +33,9 @@ dependencies {
     // this standalone module has no transitive that pulls it (netctl :infrastructure gets it via
     // allure-junit5). Declare it explicitly; version managed by the spring-boot-dependencies BOM (JUnit BOM).
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // The in-JVM Raft servers of the Multi-Raft tests (netctl#2188) need a metrics implementation;
+    // ratis-metrics-api only ships the loader. Products supply it at runtime themselves.
+    testRuntimeOnly("org.apache.ratis:ratis-metrics-default:3.1.3")
 }
 
 tasks.withType<Test>().configureEach {
