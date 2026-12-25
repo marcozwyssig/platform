@@ -57,7 +57,8 @@ public class RatisConfig {
     public RaftServer raftServer(RatisProperties props, RaftGroup group,
                                  ObjectProvider<StateMachine> stateMachine,
                                  ObjectProvider<StateMachine.Registry> stateMachines,
-                                 ObjectProvider<GrpcTlsConfig> tlsConfig) throws Exception {
+                                 ObjectProvider<GrpcTlsConfig> tlsConfig,
+                                 ObjectProvider<RaftServerSettings> settings) throws Exception {
         RaftPeer self = group.getPeers().stream()
                 .filter(p -> p.getId().toString().equals(props.selfId()))
                 .findFirst()
@@ -81,6 +82,8 @@ public class RatisConfig {
         RaftServerConfigKeys.Rpc.setTimeoutMin(raft, TimeDuration.valueOf(3, TimeUnit.SECONDS));
         RaftServerConfigKeys.Rpc.setTimeoutMax(raft, TimeDuration.valueOf(6, TimeUnit.SECONDS));
         RaftServerConfigKeys.Rpc.setRequestTimeout(raft, TimeDuration.valueOf(10, TimeUnit.SECONDS));
+
+        settings.ifAvailable(own -> own.applyTo(raft)); // netctl#2414: after the shared ones, so the product wins
 
         // Ratis defaults to FORMAT, which aborts if the storage dir already exists
         // (after a restart or an earlier crashed boot). Format only on first boot;
